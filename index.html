@@ -33,7 +33,7 @@ button{font-family:inherit}
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 16px;
 }
 .appbar__brand{display:flex;align-items:center;gap:8px;margin-right:auto}
-.month-nav{display:flex;align-items:center;gap:4px}
+.month-nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .btn--sm{font-size:11px;padding:2px 7px;min-width:0;height:24px;line-height:1;white-space:nowrap}
 .month-nav .mon{font-size:13px;color:var(--muted);font-weight:600;min-width:80px;text-align:center;white-space:nowrap}
 .badge--prev{display:inline-block;font-size:10px;background:#f0c040;color:#333;border-radius:4px;padding:1px 5px;margin-left:4px;vertical-align:middle}
@@ -204,6 +204,24 @@ body.edit-mode [data-cell="shift"]:hover{outline:2px dashed var(--brand);outline
 .epop__f button.ghost{border-color:transparent;color:var(--muted)}
 .epop__f button.ghost:hover{background:var(--surface-2)}
 
+/* 公開状態（会社別の印・警告・公開ダイアログ） */
+.pub-badges{display:inline-flex;gap:4px;flex-wrap:wrap}
+.pub-badge{background:#d33;color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.pub-badge--dirty{background:#b45309}
+.pub-banner{background:#fdecea;color:#8f1d1d;border-bottom:1px solid #f3b9b4;padding:9px 16px;font-size:13px;font-weight:700;line-height:1.6}
+.pubdlg{position:fixed;z-index:1000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);
+  overflow-y:auto;background:var(--surface);border-radius:14px;box-shadow:var(--sh-lg);padding:18px;display:none}
+.pubdlg.show{display:block}
+.pubdlg h3{margin:0 0 12px;font-size:17px}
+.pubdlg h4{margin:14px 0 6px;font-size:12px;color:var(--muted)}
+.pubdlg label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line-strong);border-radius:10px;margin-bottom:8px;cursor:pointer;font-size:14px;font-weight:700}
+.pubdlg label:has(input:checked){border-color:var(--brand);background:rgba(42,109,244,.06)}
+.pubdlg input{margin:2px 0 0;width:18px;height:18px;flex:0 0 18px}
+.pubdlg small{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px;line-height:1.5}
+.pubdlg__warn{background:#fff6e5;border:1px solid #f0cf8f;color:#7a4b00;border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.6;margin-top:6px}
+.pubdlg__f{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.pubdlg__f .btn{font-size:14px;padding:10px 16px}
+
 /* toast */
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(10px);
   background:var(--text);color:#fff;padding:10px 18px;border-radius:999px;z-index:2000;
@@ -247,7 +265,7 @@ body.viewer-mode .sidebar{display:none!important}            /* NG検知/スタ�
 body.viewer-mode #seg-view{display:none!important}           /* 両方/エクリヤ/有ムル切替 → エクリヤ固定なので不要 */
 body.viewer-mode #btn-prev-month{display:none!important}     /* スタッフ閲覧は当月と翌月のみ（前月は出さない） */
 body.viewer-mode #btn-publish{display:none!important}        /* 公開は編集者のみ */
-body.viewer-mode #pub-badge{display:none!important}
+body.viewer-mode #pub-badges,body.viewer-mode #pub-banner{display:none!important}
 body.viewer-mode #viol-chip{display:none!important}          /* 違反チップ */
 body.viewer-mode #btn-undo{display:none!important}           /* 元に戻す（編集用）*/
 body.viewer-mode #btn-print{display:none!important}          /* 印刷（閲覧者には不要）*/
@@ -372,7 +390,7 @@ body.viewer-mode .week__cell--today-col.week__row--last{box-shadow:inset 1.6px 0
       <span class="mon" id="app-month"></span>
       <button class="btn btn--sm" id="btn-fwd-month" title="翌月を表示（編集者のみ）" style="display:none">翌月 ▶</button>
       <button class="btn btn--sm" id="btn-next-month" title="今月に戻る" style="display:none">今月 ▶</button>
-      <span id="pub-badge" title="この月はまだスタッフに公開されていません" style="display:none;background:#d33;color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;">未公開</span>
+      <span class="pub-badges" id="pub-badges"></span>
     </div>
   </div>
   <div class="seg" id="seg-view">
@@ -382,7 +400,7 @@ body.viewer-mode .week__cell--today-col.week__row--last{box-shadow:inset 1.6px 0
   </div>
   <span class="chip chip--ok" id="viol-chip" title="クリックでNG違反の詳細へ">違反なし ✓</span>
   <button class="btn" id="btn-edit">✏️ 編集モード</button>
-  <button class="btn" id="btn-publish" title="スタッフに公開し、LINEで通知します" style="display:none">📢 公開</button>
+  <button class="btn" id="btn-publish" title="エクリヤ・有ムルを選んで公開します（LINEで知らせるかも選べます）" style="display:none">📢 公開</button>
   <button class="btn" id="btn-undo" disabled>↩ 元に戻す</button>
   <button class="btn" id="btn-list">📋 個人別</button>
   <button class="btn" id="btn-print">🖨 印刷/PDF</button>
@@ -396,6 +414,21 @@ body.viewer-mode .week__cell--today-col.week__row--last{box-shadow:inset 1.6px 0
       <button id="dm-clear" class="danger">🗑 この端末の記憶を消去</button>
     </div>
   </div>
+</div>
+
+<div class="pub-banner hidden" id="pub-banner" role="status"></div>
+
+<div class="scrim" id="pub-scrim"></div>
+<div class="pubdlg" id="pub-dlg" role="dialog" aria-modal="true" aria-labelledby="pub-dlg-title">
+  <h3 id="pub-dlg-title">公開する</h3>
+  <h4>公開する表</h4>
+  <label><input type="checkbox" id="pub-org-ekuriya"><span>エクリヤ<small id="pub-st-ekuriya"></small></span></label>
+  <label><input type="checkbox" id="pub-org-murugi"><span>有ムル（昼シフト）<small id="pub-st-murugi"></small></span></label>
+  <h4>LINEでのお知らせ</h4>
+  <label><input type="radio" name="pub-notify" value="1"><span>知らせる<small id="pub-to"></small></span></label>
+  <label><input type="radio" name="pub-notify" value="0"><span>知らせずに公開する<small>表だけ新しくなります</small></span></label>
+  <div class="pubdlg__warn hidden" id="pub-warn"></div>
+  <div class="pubdlg__f"><button class="btn" id="pub-cancel">やめる</button><button class="btn btn--primary" id="pub-go">公開する</button></div>
 </div>
 
 <div class="wrap">
@@ -505,24 +538,143 @@ function applyEditorViewport(){
 }
 let LIVE={on:false,month:null,liveMonth:null,viewingMonth:null,viewerPass:null,editorToken:null,editor:false,viewingPrev:false};
 
-/* 公開状態バッジ: 未公開の翌月 or 「公開後に編集した月」(DIRTY) に警告表示。DIRTYは公開で解除・localStorage永続 */
-const LS_DIRTY="murugi.shift.dirty.v1";
-let DIRTY=new Set();
-try{ DIRTY=new Set(JSON.parse(localStorage.getItem(LS_DIRTY)||"[]")); }catch(e){}
-function persistDirty(){ try{ localStorage.setItem(LS_DIRTY,JSON.stringify([...DIRTY])); }catch(e){} }
-function markPubDirty(ym){ if(!ym)return; DIRTY.add(ym); persistDirty(); updatePubBadge(); }
-function clearPubDirty(ym){ if(DIRTY.delete(ym))persistDirty(); }
-async function updatePubBadge(){
-  const el=document.getElementById("pub-badge"); if(!el)return;
-  const ym=LIVE.viewingMonth||LIVE.liveMonth;
-  if(!LIVE.on||!LIVE.editor||!ym){ el.style.display="none"; return; }
-  let unpublished=false;
-  if(ym>jstNowYM()){   // 翌月以降は公開フラグを照会（当月は常に公開扱い）
-    try{ const b=await fetch(WORKER_URL+"/published?month="+ym).then(r=>r.json()); unpublished=!b.published; }catch(e){ unpublished=false; }
+/* ---------- 公開状態（会社別） ----------
+   スタッフに見えるのは Worker に保存された「公開版」だけ。編集中の内容と公開版を比べて印を出す。
+   公開版は Worker から取るので、どの端末でも同じ表示になる。 */
+const PUB_ORGS=[["ekuriya","エクリヤ"],["murugi","有ムル"]];
+let PUB=null;   // {months:{"YYYY-MM":{ekuriya:{published,published_at,assignments},murugi:{…}}}, lunch_groups}
+async function pubLoad(){
+  if(!LIVE.on||!LIVE.editor)return;
+  try{
+    const b=await fetch(WORKER_URL+"/publish/state",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:LIVE.editorToken})}).then(r=>r.json());
+    if(b.ok){
+      // 公開直後は保存先の反映に最大1分ほどかかる。手元で公開した版より古い応答では上書きしない
+      if(PUB)for(const ym in b.months)for(const [o] of PUB_ORGS){
+        const old=PUB.months[ym]&&PUB.months[ym][o],nw=b.months[ym][o];
+        if(old&&old.mine&&(!nw.published||nw.published_at<old.published_at))b.months[ym][o]=old;
+      }
+      PUB=b;
+    }
+  }catch(e){}
+  pubRender();
+}
+/* 表示中の月を最新に取り直す（別の端末での編集を反映）。取得中に月を移動した・編集を始めた場合は捨てる */
+async function pubRefreshView(){
+  const ym=pubMonth(); if(!ym||EP_TARGET)return;
+  try{ const b=await fetchShift(ym,LIVE.viewerPass,LIVE.editorToken); if(b.ok&&pubMonth()===ym&&!EP_TARGET)loadData(b.data,{persist:false}); }catch(e){}
+}
+function pubMonth(){ return LIVE.viewingMonth||LIVE.liveMonth; }
+function pubInfo(ym,org){ return PUB&&PUB.months[ym]?PUB.months[ym][org]:null; }
+/* その会社のスタッフ画面に出る内容だけを取り出す（ここが同じなら、公開し直す必要は無い） */
+function pubDayView(org,iso,a){
+  const [y,m,d]=iso.split("-").map(Number),wd=new Date(y,m-1,d).getDay();
+  const fri=DATA.closedWeekday.includes(wd),ev=(a&&a.event)||"";
+  const ids=t=>((a&&a[t])||[]);
+  if(org==="murugi"){
+    if(fri||(a&&a.closed))return {day:"closed",ev};
+    if(a&&a.prepDay)return {day:"prep",ev};
+    const op=(DATA.operating.murugi||{})["10:30"]||[];
+    if((a&&a.ekuriyaLunch)||!op.includes(wd)||(!ids("10:30").length&&!ids("11:15").length))return {day:"night",ev:""};
+    return {day:"open",ev,"10:30":ids("10:30").join(),"11:15":ids("11:15").join()};
   }
-  if(unpublished){ el.textContent="未公開"; el.title="この月はまだスタッフに公開されていません。「📢 公開」を押してください"; el.style.display=""; }
-  else if(DIRTY.has(ym)){ el.textContent="未公開の変更"; el.title="公開後に修正しています。「📢 公開」で最新をスタッフに通知してください"; el.style.display=""; }
-  else{ el.style.display="none"; }
+  if(a?a.closed:fri)return {day:"closed"};
+  const vis=t=>ids(t).filter(id=>{const p=STAFF_MAP[id];return !p||(p.org==="ekuriya"&&!p.mgmt);}).join();
+  return {day:"open",night:a&&a.nightOff?"off":"",lunch:a&&a.ekuriyaLunch?"on":"","10:30":vis("10:30"),"11:15":vis("11:15"),"16:30":vis("16:30"),"17:00":vis("17:00")};
+}
+/* 公開版と編集中の差。返り値 [{iso,keys:[…]}]。表示中の月だけ比べられる */
+function pubDiff(org,ym){
+  const info=pubInfo(ym,org); if(!info||!info.published||!DATA)return [];
+  const [y,m]=ym.split("-").map(Number); if(DATA.meta.year!==y||DATA.meta.month!==m)return [];
+  const out=[],last=new Date(y,m,0).getDate();
+  for(let d=1;d<=last;d++){
+    const iso=ym+"-"+String(d).padStart(2,"0");
+    const a=pubDayView(org,iso,info.assignments[iso]),b=pubDayView(org,iso,DATA.assignments[iso]);
+    const keys=[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>(a[k]||"")!==(b[k]||""));
+    if(keys.length)out.push({iso,keys});
+  }
+  return out;
+}
+function pubDays(list){ const n=list.map(x=>Number(x.iso.slice(8))); return n.slice(0,6).join("・")+"日"+(n.length>6?" ほか":""); }
+function pubRender(){
+  const el=document.getElementById("pub-badges"),bn=document.getElementById("pub-banner"); if(!el)return;
+  el.textContent=""; bn.classList.add("hidden");
+  if(!LIVE.on||!LIVE.editor||!PUB||!DATA)return;
+  const ym=pubMonth();
+  for(const [org,label] of PUB_ORGS){
+    const info=pubInfo(ym,org); if(!info)continue;
+    const diff=pubDiff(org,ym); if(info.published&&!diff.length)continue;
+    const b=document.createElement("span"); b.className="pub-badge"+(info.published?" pub-badge--dirty":"");
+    b.textContent=label+"："+(info.published?"未公開の変更":"未公開");
+    b.title=info.published?pubDays(diff)+"の変更は、まだスタッフに見えていません":"スタッフには「準備中」と表示されています";
+    el.appendChild(b);
+  }
+  // 警告: 当月が未公開（スタッフは今月の表を見られない）／翌月が月末7日前になっても未公開
+  const cur=jstNowYM(),msgs=[],now=new Date(Date.now()+9*3600*1000);
+  const left=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,0)).getUTCDate()-now.getUTCDate();
+  for(const m of Object.keys(PUB.months).sort()){
+    const un=PUB_ORGS.filter(([o])=>!pubInfo(m,o).published).map(x=>x[1]); if(!un.length)continue;
+    const ml=Number(m.slice(5))+"月";
+    if(m===cur)msgs.push(`⚠️ ${ml}の${un.join("・")}はまだ公開されていません。スタッフには「準備中」と表示されています。`);
+    else if(left<=7)msgs.push(`⚠️ ${ml}の${un.join("・")}はまだ公開されていません。公開するまで、${ml}になってもスタッフには見えません。`);
+  }
+  if(msgs.length){ bn.textContent=msgs.join(" "); bn.classList.remove("hidden"); }
+}
+function pubSel(){ return PUB_ORGS.map(x=>x[0]).filter(o=>document.getElementById("pub-org-"+o).checked); }
+function pubDlgUpdate(){
+  const ym=pubMonth(),sel=pubSel(),nt=document.querySelector('input[name="pub-notify"]:checked');
+  const to=[]; if(sel.includes("ekuriya"))to.push("エクリヤのスタッフと管理者（個別）"); if(sel.includes("murugi"))to.push("昼シフトのLINEグループ");
+  document.getElementById("pub-to").textContent=to.length?"送り先："+to.join("、"):"";
+  const warn=[];
+  if(sel.length===1){
+    const other=PUB_ORGS.find(x=>x[0]!==sel[0]),oi=pubInfo(ym,other[0]);
+    if(oi&&oi.published){
+      // 両方の表に出る変更（昼の枠・休業など）を片方だけ公開すると、2つの表が食い違う
+      const mine=new Map(pubDiff(sel[0],ym).map(x=>[x.iso,x.keys]));
+      const both=pubDiff(other[0],ym).filter(x=>(mine.get(x.iso)||[]).some(k=>x.keys.includes(k)));
+      if(both.length)warn.push(`⚠️ ${pubDays(both)}は両方の表に関わる変更です。片方だけ公開すると、${other[1]}の表と食い違います。`);
+    }
+  }
+  if(nt&&nt.value==="1"&&sel.includes("murugi")&&PUB&&PUB.lunch_groups===0)warn.push("⚠️ 昼シフトのLINEグループが登録されていないため、有ムルには通知が届きません。グループで「昼グループ登録」と送ると登録できます。");
+  if(nt&&nt.value==="1"&&sel.includes("murugi")&&PUB&&PUB.lunch_groups>1)warn.push(`⚠️ 昼シフトのLINEグループが${PUB.lunch_groups}つ登録されています。すべてに届きます。`);
+  const w=document.getElementById("pub-warn"); w.textContent=warn.join("\n"); w.style.whiteSpace="pre-line"; w.classList.toggle("hidden",!warn.length);
+  document.getElementById("pub-go").disabled=!sel.length||!nt;
+}
+async function pubOpen(){
+  if(!LIVE.on||!LIVE.editor)return;
+  const ym=pubMonth(),cur=jstNowYM(),[cy,cm]=cur.split("-").map(Number),next=cm===12?`${cy+1}-01`:`${cy}-${String(cm+1).padStart(2,"0")}`;
+  if(ym!==cur&&ym!==next){ showToast("公開できるのは今月と翌月だけです"); return; }
+  showToast("公開の状態を確認中…"); await Promise.all([pubRefreshView(),pubLoad()]);
+  if(pubMonth()!==ym)return;
+  if(!pubInfo(ym,"ekuriya")){ showToast("⚠️ 公開の状態を確認できませんでした。少し待ってからもう一度押してください"); return; }
+  document.getElementById("pub-dlg-title").textContent=Number(ym.slice(5))+"月のシフトを公開";
+  for(const [org] of PUB_ORGS){
+    const info=pubInfo(ym,org),diff=pubDiff(org,ym);
+    document.getElementById("pub-org-"+org).checked=!info.published||diff.length>0;
+    document.getElementById("pub-st-"+org).textContent=!info.published?"まだ公開していません":diff.length?"未公開の変更："+pubDays(diff):"公開済み（変更なし）";
+  }
+  document.querySelectorAll('input[name="pub-notify"]').forEach(i=>{i.checked=false;});   // 誤送信防止: 毎回選ぶ
+  pubDlgUpdate();
+  document.getElementById("pub-dlg").dataset.month=ym;
+  document.getElementById("pub-scrim").classList.add("show"); document.getElementById("pub-dlg").classList.add("show");
+}
+function pubClose(){ document.getElementById("pub-scrim").classList.remove("show"); document.getElementById("pub-dlg").classList.remove("show"); }
+async function pubGo(){
+  const month=document.getElementById("pub-dlg").dataset.month,orgs=pubSel(),nt=document.querySelector('input[name="pub-notify"]:checked');
+  if(!orgs.length||!nt)return;
+  const mLabel=Number(month.slice(5))+"月",names=PUB_ORGS.filter(x=>orgs.includes(x[0])).map(x=>x[1]).join("・");
+  if(Object.keys(DATA.assignments||{}).length===0&&!confirm(mLabel+"はまだ空です。公開しますか？"))return;
+  const go=document.getElementById("pub-go"); go.disabled=true; go.textContent="公開中…";
+  try{
+    const b=await fetch(WORKER_URL+"/publish",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:LIVE.editorToken,month,orgs,notify:nt.value==="1"})}).then(r=>r.json());
+    if(!b.ok)throw new Error(b.error||"公開に失敗しました");
+    if(!b.published_at)throw new Error("LINE側が古い版のため、選んだとおりに公開できていません");
+    if(pubMonth()===month)await (LIVE.viewingMonth?fetchMonthView(month):fetchLive(month,LIVE.viewerPass,LIVE.editorToken));
+    for(const o of orgs)PUB.months[month][o]={published:true,published_at:b.published_at[o],assignments:JSON.parse(JSON.stringify(DATA.assignments)),mine:true};
+    pubClose(); pubRender();
+    const sent=[]; if(b.sent)sent.push("スタッフ"+b.sent+"名"); if(b.groups_sent)sent.push("昼シフトのグループ");
+    showToast(`${mLabel}の${names}を公開しました`+(b.notify?(sent.length?"（"+sent.join("と")+"に通知）":"（通知は送れていません）"):"（通知なし）")+(b.failed&&b.failed.length?" ⚠️ 送信失敗："+b.failed.join("・"):""));
+  }catch(e){ showToast("⚠️ "+(e&&e.message&&!/fetch/i.test(e.message)?e.message:"公開に失敗しました（通信エラー）")); }
+  go.disabled=false; go.textContent="公開する";
 }
 const SLOTS_ALL=["10:30","11:15","16:00","16:30","17:00"];
 
@@ -1226,7 +1378,7 @@ async function confirmEdit(){
   // "__nightOff" も __closed と同じ規約（[]=ON, ["off"]=OFF）でPOSTする。GAS側にslot:"__nightOff"の解釈追加が必要。
   if(nightOffChanged)saved=(await postSlot(iso,"__nightOff",nowNightOff?[]:["off"],[]))&&saved;
   await fetchLive(LIVE.viewingMonth||LIVE.month,LIVE.viewerPass,LIVE.editorToken); // サーバーの最新で整合（保存成功なら反映が残る）
-  if(saved)markPubDirty(LIVE.viewingMonth||LIVE.liveMonth);   // 公開後の編集 → 次の公開まで「未公開の変更」バッジ
+  pubRender();   // 公開版と比べて「未公開の変更」の印を更新
   showToast(saved?`${iso.slice(5)} を保存しました ✓`:"⚠️ 保存できませんでした（編集トークンを確認してください）");
 }
 function emptySlot(){
@@ -1277,14 +1429,20 @@ function showToast(m){
 
 /* ---------- ライブ（GAS+Sheet）---------- */
 function liveConfigured(){ return GAS_URL && GAS_URL.indexOf("__PASTE")<0; }
+/* 編集者=GAS の最新 ／ 閲覧専用=Worker の公開版（編集中の内容は見せない） */
+async function fetchShift(month,pass,token){
+  if(token){
+    const u=new URL(GAS_URL);
+    u.searchParams.set("pass",token);
+    if(month&&month!=="active")u.searchParams.set("month",month);
+    return (await fetch(u.toString(),{redirect:"follow",cache:"no-store"})).json();
+  }
+  return (await fetch(WORKER_URL+"/view",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({pass,month})})).json();
+}
 async function fetchLive(month,pass,token){
   if(!liveConfigured())return false;
   try{
-    const u=new URL(GAS_URL);
-    u.searchParams.set("pass", token||pass);     // 読み取りは閲覧パスコード（編集トークンも可）
-    if(month&&month!=="active")u.searchParams.set("month",month);
-    const res=await fetch(u.toString(),{redirect:"follow"});
-    const body=await res.json();
+    const body=await fetchShift(month,pass,token);
     if(!body.ok){ const mg=document.getElementById("live-msg"); if(mg)mg.textContent="パスコードが違います"; return false; }
     LIVE.month=body.data.meta.year+"-"+String(body.data.meta.month).padStart(2,"0");
     loadData(body.data,{persist:false});         // 既存ロジック流用（ファイルモードのLS_KEYは汚さない）
@@ -1309,12 +1467,8 @@ function lockEditingUI(){
 /* ---------- 前月/翌月ナビ ---------- */
 async function fetchMonthView(monthStr){
   if(!liveConfigured()) return false;
-  const u=new URL(GAS_URL);
-  u.searchParams.set("pass", LIVE.editorToken||LIVE.viewerPass);
-  u.searchParams.set("month", monthStr);
   try{
-    const r=await fetch(u.toString(),{cache:"no-store"});
-    const body=await r.json();
+    const body=await fetchShift(monthStr,LIVE.viewerPass,LIVE.editorToken);
     if(!body.ok) return false;
     LIVE.viewingMonth = body.data.meta.year+"-"+String(body.data.meta.month).padStart(2,"0");
     loadData(body.data,{persist:false});
@@ -1330,9 +1484,14 @@ function startPolling(){
     // 今月データで上書きしてしまうので、見ようとしている月を取り直して自己修復する
     if(LIVE.viewingPrev&&LIVE.viewingMonth)await fetchMonthView(LIVE.viewingMonth);
   };
+  const pubTick=async()=>{
+    if(!LIVE.editor||document.visibilityState!=="visible"||document.getElementById("pub-dlg").classList.contains("show"))return;
+    if(LIVE.viewingMonth&&LIVE.viewingMonth!==LIVE.liveMonth)await pubRefreshView();   // 今月以外を表示中は tick が取り直さないため
+    await pubLoad();
+  };   // 他の端末での公開を反映
   window.addEventListener("focus",tick);
   document.addEventListener("visibilitychange",tick);
-  clearInterval(startPolling._i); startPolling._i=setInterval(tick,45000);
+  clearInterval(startPolling._i); startPolling._i=setInterval(()=>{tick().then(pubTick);},45000);
 }
 async function enterLive(pass,token){
   const mg=document.getElementById("live-msg"); if(mg)mg.textContent="";
@@ -1347,7 +1506,7 @@ async function enterLive(pass,token){
     document.getElementById("btn-fwd-month").style.display="";
     if(LIVE.editor)document.getElementById("btn-publish").style.display="";
     applyEditorViewport();
-    startPolling();updatePubBadge();
+    startPolling();pubLoad();
   }else{ LIVE.editor=false; }
 }
 
@@ -1466,7 +1625,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     }
     if(!ok){LIVE.viewingPrev=wasPrev;LIVE.viewingMonth=wasView;showToast("データを取得できませんでした");}
     navButtons();
-    updatePubBadge();
+    pubRender();
   }
   document.getElementById("btn-prev-month").addEventListener("click",()=>navToMonth(navYmAdd(navViewYm(),-1)));
   document.getElementById("btn-fwd-month").addEventListener("click",()=>{
@@ -1475,23 +1634,12 @@ document.addEventListener("DOMContentLoaded",()=>{
   });
   document.getElementById("btn-next-month").addEventListener("click",()=>navToMonth(LIVE.liveMonth));
 
-  // 📢 公開: 表示中の月をスタッフに公開（翌月タブ解放）＋LINE通知。公開済み月への実行は更新通知
-  document.getElementById("btn-publish").addEventListener("click", async ()=>{
-    if(!LIVE.on||!LIVE.editor)return;
-    const month=navViewYm(); const mLabel=Number(month.split("-")[1])+"月";
-    if(Object.keys(DATA.assignments||{}).length===0&&!confirm(mLabel+"はまだ空です。公開しますか？"))return;
-    if(!confirm(mLabel+"のシフト表を公開し、スタッフにLINEで通知します。よろしいですか？\n（あなたのLINEにも同じ通知が届きます）"))return;
-    showToast("公開・通知中…");
-    try{
-      const r=await fetch(WORKER_URL+"/publish",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:LIVE.editorToken,month})});
-      const b=await r.json();
-      if(b.ok){
-        clearPubDirty(month);   // 公開したので「未公開の変更」を解除
-        showToast((b.newly_published?mLabel+"を公開しました。":"")+"スタッフ"+b.sent+"名に通知"+(b.failed&&b.failed.length?"（失敗: "+b.failed.join("・")+"）":" ✓"));
-        updatePubBadge();
-      }else{ showToast("⚠️ "+(b.error||"公開に失敗しました")); }
-    }catch(e){ showToast("⚠️ 公開に失敗しました（通信エラー）"); }
-  });
+  // 📢 公開: 表示中の月を、会社（エクリヤ／有ムル）と通知の有無を選んで公開
+  document.getElementById("btn-publish").addEventListener("click",pubOpen);
+  document.getElementById("pub-cancel").addEventListener("click",pubClose);
+  document.getElementById("pub-scrim").addEventListener("click",pubClose);
+  document.getElementById("pub-go").addEventListener("click",pubGo);
+  document.getElementById("pub-dlg").addEventListener("change",pubDlgUpdate);
   document.getElementById("live-token").addEventListener("keydown",e=>{ if(e.key==="Enter")document.getElementById("live-enter").click(); });
   document.getElementById("live-pass").addEventListener("keydown",e=>{ if(e.key==="Enter")document.getElementById("live-enter").click(); });
 
@@ -1524,7 +1672,7 @@ document.addEventListener("DOMContentLoaded",()=>{
           showToast(FRAG.month.split("-")[1].replace(/^0/,"")+"月を読み込み中…");
           LIVE.viewingPrev=true;   // フェッチ中〜表示中のポーリング上書きを抑止
           if(!await fetchMonthView(FRAG.month)){ LIVE.viewingPrev=false; showToast("指定月を取得できませんでした（今月を表示）"); }
-          navButtons();updatePubBadge();
+          navButtons();pubRender();
         }
       }
     }
@@ -1535,7 +1683,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         if(ls&&ls.pass&&liveConfigured()){
           LIVE.editor=!!ls.token;
           if(await fetchLive(jstNowYM(),ls.pass,ls.token||"")){
-            LIVE.on=true;LIVE.viewerPass=ls.pass;LIVE.editorToken=ls.token||"";LIVE.liveMonth=LIVE.month;document.getElementById("btn-prev-month").style.display="";document.getElementById("btn-fwd-month").style.display="";if(LIVE.editor)document.getElementById("btn-publish").style.display="";applyEditorViewport();startPolling();updatePubBadge();restored=true;
+            LIVE.on=true;LIVE.viewerPass=ls.pass;LIVE.editorToken=ls.token||"";LIVE.liveMonth=LIVE.month;document.getElementById("btn-prev-month").style.display="";document.getElementById("btn-fwd-month").style.display="";if(LIVE.editor)document.getElementById("btn-publish").style.display="";applyEditorViewport();startPolling();pubLoad();restored=true;
           }
         }
       }catch(e){}
