@@ -222,6 +222,11 @@ body.edit-mode [data-cell="shift"]:hover{outline:2px dashed var(--brand);outline
 .pubdlg__f{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .pubdlg__f .btn{font-size:14px;padding:10px 16px}
 
+.save-state{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.save-fail{background:#d33;color:#fff;padding:9px 16px;font-size:13px;font-weight:700;line-height:1.6;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.save-fail.hidden{display:none}
+.save-fail button{font:inherit;padding:5px 12px;border-radius:8px;border:0;background:#fff;color:#a11;cursor:pointer}
+
 /* toast */
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(10px);
   background:var(--text);color:#fff;padding:10px 18px;border-radius:999px;z-index:2000;
@@ -391,6 +396,7 @@ body.viewer-mode .week__cell--today-col.week__row--last{box-shadow:inset 1.6px 0
       <button class="btn btn--sm" id="btn-fwd-month" title="翌月を表示（編集者のみ）" style="display:none">翌月 ▶</button>
       <button class="btn btn--sm" id="btn-next-month" title="今月に戻る" style="display:none">今月 ▶</button>
       <span class="pub-badges" id="pub-badges"></span>
+      <span class="save-state" id="save-state" role="status"></span>
     </div>
   </div>
   <div class="seg" id="seg-view">
@@ -416,6 +422,7 @@ body.viewer-mode .week__cell--today-col.week__row--last{box-shadow:inset 1.6px 0
   </div>
 </div>
 
+<div class="save-fail hidden" id="save-fail" role="alert"><span id="save-fail-msg"></span><button id="save-retry">もう一度保存</button><button id="save-drop">取り消す</button></div>
 <div class="pub-banner hidden" id="pub-banner" role="status"></div>
 
 <div class="scrim" id="pub-scrim"></div>
@@ -558,10 +565,19 @@ async function pubLoad(){
   }catch(e){}
   pubRender();
 }
-/* 表示中の月を最新に取り直す（別の端末での編集を反映）。取得中に月を移動した・編集を始めた場合は捨てる */
-async function pubRefreshView(){
-  const ym=pubMonth(); if(!ym||EP_TARGET)return;
-  try{ const b=await fetchShift(ym,LIVE.viewerPass,LIVE.editorToken); if(b.ok&&pubMonth()===ym&&!EP_TARGET&&!SAVING)loadData(b.data,{persist:false}); }catch(e){}
+/* 表示中の月を最新に取り直す（別の端末での編集を反映）。取得中に月を移動した・編集欄を開いた場合は捨てる。
+   自分の変更は、保存が済んでいなくても fetchShift が重ねるので消えない */
+async function refreshView(){
+  const ym=pubMonth(); if(!ym)return false;
+  try{
+    const b=await fetchShift(ym,LIVE.viewerPass,LIVE.editorToken);
+    if(!b.ok)return false;
+    if(pubMonth()!==ym||EP_TARGET)return true;
+    const same=x=>JSON.stringify([x.staff,x.assignments,x.events]);
+    if(!DATA||same(DATA)!==same({staff:b.data.staff,assignments:b.data.assignments,events:b.data.events||[]}))loadData(b.data,{persist:false});
+    STALE=false; saveState(); pubRender();
+    return true;
+  }catch(e){ return false; }
 }
 function pubMonth(){ return LIVE.viewingMonth||LIVE.liveMonth; }
 function pubInfo(ym,org){ return PUB&&PUB.months[ym]?PUB.months[ym][org]:null; }
@@ -643,7 +659,7 @@ async function pubOpen(){
   if(!LIVE.on||!LIVE.editor)return;
   const ym=pubMonth(),cur=jstNowYM(),[cy,cm]=cur.split("-").map(Number),next=cm===12?`${cy+1}-01`:`${cy}-${String(cm+1).padStart(2,"0")}`;
   if(ym!==cur&&ym!==next){ showToast("公開できるのは今月と翌月だけです"); return; }
-  showToast("公開の状態を確認中…"); await Promise.all([pubRefreshView(),pubLoad()]);
+  await Promise.all([STALE?refreshView():null,pubLoad()]);
   if(pubMonth()!==ym)return;
   if(!pubInfo(ym,"ekuriya")){ showToast("⚠️ 公開の状態を確認できませんでした。少し待ってからもう一度押してください"); return; }
   document.getElementById("pub-dlg-title").textContent=Number(ym.slice(5))+"月のシフトを公開";
@@ -665,12 +681,12 @@ async function pubGo(){
   if(Object.keys(DATA.assignments||{}).length===0&&!confirm(mLabel+"はまだ空です。公開しますか？"))return;
   const go=document.getElementById("pub-go"); go.disabled=true; go.textContent="公開中…";
   try{
+    if(!(await flushAll()))throw new Error("保存できていない変更があるため、公開していません");
     const b=await fetch(WORKER_URL+"/publish",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:LIVE.editorToken,month,orgs,notify:nt.value==="1"})}).then(r=>r.json());
     if(!b.ok)throw new Error(b.error||"公開に失敗しました");
     if(!b.published_at)throw new Error("LINE側が古い版のため、選んだとおりに公開できていません");
-    if(pubMonth()===month)await (LIVE.viewingMonth?fetchMonthView(month):fetchLive(month,LIVE.viewerPass,LIVE.editorToken));
-    for(const o of orgs)PUB.months[month][o]={published:true,published_at:b.published_at[o],assignments:JSON.parse(JSON.stringify(DATA.assignments)),mine:true};
-    pubClose(); pubRender();
+    if(pubMonth()===month)for(const o of orgs)PUB.months[month][o]={published:true,published_at:b.published_at[o],assignments:JSON.parse(JSON.stringify(DATA.assignments)),mine:true};
+    pubClose(); pubRender(); refreshView();
     const sent=[]; if(b.sent)sent.push("スタッフ"+b.sent+"名"); if(b.groups_sent)sent.push("昼シフトのグループ");
     showToast(`${mLabel}の${names}を公開しました`+(b.notify?(sent.length?"（"+sent.join("と")+"に通知）":"（通知は送れていません）"):"（通知なし）")+(b.failed&&b.failed.length?" ⚠️ 送信失敗："+b.failed.join("・"):""));
   }catch(e){ showToast("⚠️ "+(e&&e.message&&!/fetch/i.test(e.message)?e.message:"公開に失敗しました（通信エラー）")); }
@@ -1034,10 +1050,104 @@ function snapshot(){
   if(UNDO.length>40)UNDO.shift();
   updateUndoBtn();
 }
-/* ライブ編集の「元に戻す」: 保存できた変更を覚えておき、押されたら変更前の値をシートへ保存し直す。
-   読み直しても消えない。対象は、この画面を開いてから自分が保存した変更（表示中の月）だけ。 */
-const LIVE_UNDO=[];   // {ym, iso, ops:[{slot, before:{ids,ok}, after:{ids,ok}}]}
-let SAVING=false;
+/* ---------- 保存の待ち行列 ----------
+   変更はすぐ画面に反映し、裏で順番に保存する。続けて直しても待たなくてよい。
+   読み直した内容には、まだ届いていない変更を必ず重ねる（古い応答で自分の変更が消えないように）。 */
+const OPS=[];   // {ym,iso,slot,ids,ok,state:"wait|sending|done|fail|held",at}
+const LS_OPS="murugi.shift.pending.v1";
+let FLUSHING=null, CAN_BATCH=false, STALE=false, SAVED_AT=0;
+function persistOps(){
+  try{
+    const left=OPS.filter(o=>o.state!=="done").map(({ym,iso,slot,ids,ok})=>({ym,iso,slot,ids,ok}));
+    if(left.length)localStorage.setItem(LS_OPS,JSON.stringify(left)); else localStorage.removeItem(LS_OPS);
+  }catch(e){}
+}
+function applyOp(asg,o){
+  const a=asg[o.iso]||(asg[o.iso]={}),flag=DAY_FLAGS[o.slot];
+  if(flag){ if(o.ids[0]==="off")delete a[flag]; else a[flag]=true; return; }
+  a[o.slot]=[...o.ids];
+  if(o.ok&&o.ok.length)(a.__ok=a.__ok||{})[o.slot]=[...o.ok];
+  else if(a.__ok){ delete a.__ok[o.slot]; if(!Object.keys(a.__ok).length)delete a.__ok; }
+}
+/* startedAt より後に保存が済んだ変更と、まだ済んでいない変更を重ねる */
+function overlayOps(data,ym,startedAt){
+  for(const o of OPS)if(o.ym===ym&&o.state!=="held"&&(o.state!=="done"||o.at>=startedAt))applyOp(data.assignments,o);
+  return data;
+}
+function enqueueOps(ym,iso,list){
+  for(let i=OPS.length-1;i>=0;i--){   // 前回の残り（held）は、同じ枠を直したら不要。済んだものは3分で忘れる
+    const o=OPS[i];
+    if((o.state==="held"&&o.ym===ym&&o.iso===iso&&list.some(x=>x.slot===o.slot))||(o.state==="done"&&Date.now()-o.at>180000))OPS.splice(i,1);
+  }
+  OPS.forEach(o=>{if(o.state==="fail")o.state="wait";});
+  list.forEach(x=>OPS.push({ym,iso,slot:x.slot,ids:x.ids,ok:x.ok||[],state:"wait",at:0}));
+  persistOps(); flushOps();
+}
+async function postOps(ym,ops){
+  const base={token:LIVE.editorToken,month:ym,by:"editor"},one=o=>({date:o.iso,slot:o.slot,staff_ids:o.ids,ok_override:o.ok});
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);
+  try{
+    const b=await fetch(GAS_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow",signal:ac.signal,
+      body:JSON.stringify(ops.length>1||CAN_BATCH?{...base,ops:ops.map(one)}:{...base,...one(ops[0])})}).then(r=>r.json());
+    return {ok:!!b.ok,fatal:b.error==="forbidden"};
+  }catch(e){ return {ok:false}; }
+  finally{ clearTimeout(t); }
+}
+function flushOps(){
+  if(!FLUSHING)FLUSHING=(async()=>{
+    for(;;){
+      const wait=OPS.filter(o=>o.state==="wait"); if(!wait.length)break;
+      const ym=wait[0].ym,batch=[];
+      for(const o of wait){ if(o.ym!==ym||batch.length>=(CAN_BATCH?40:1))break; batch.push(o); }
+      batch.forEach(o=>{o.state="sending";}); saveState();
+      let r;
+      for(let n=0;n<3;n++){ if(n)await new Promise(f=>setTimeout(f,1000*n)); r=await postOps(ym,batch); if(r.ok||r.fatal)break; }
+      batch.forEach(o=>{o.state=r.ok?"done":"fail";o.at=Date.now();});
+      if(r.ok)SAVED_AT=Date.now(); else OPS.forEach(o=>{if(o.state==="wait")o.state="fail";});   // 順番を守るため、後ろも止める
+      persistOps(); saveState();
+    }
+  })().finally(()=>{ FLUSHING=null; saveState(); });
+  saveState();
+  return FLUSHING;
+}
+async function flushAll(){
+  OPS.forEach(o=>{if(o.state==="fail")o.state="wait";});
+  await flushOps(); if(FLUSHING)await FLUSHING;
+  return !OPS.some(o=>o.state!=="done"&&o.state!=="held");
+}
+function saveState(){
+  const el=document.getElementById("save-state"),bar=document.getElementById("save-fail"); if(!el)return;
+  const n=k=>OPS.filter(o=>o.state===k).length,busy=n("wait")+n("sending"),fail=n("fail"),held=n("held");
+  el.textContent=busy?`保存中… ${busy}件`:fail?"":STALE?"最新を確認中…":SAVED_AT&&Date.now()-SAVED_AT<5000?"保存しました ✓":"";
+  if(!busy&&!STALE&&SAVED_AT&&Date.now()-SAVED_AT<5000){ clearTimeout(saveState._t); saveState._t=setTimeout(saveState,5100); }
+  bar.classList.toggle("hidden",busy>0||!(fail+held));
+  document.getElementById("save-fail-msg").textContent=fail?`⚠️ ${fail}件の変更を保存できていません。電波を確認してください。`:held?`⚠️ 前回、${held}件の変更（${[...new Set(OPS.filter(o=>o.state==="held").map(o=>Number(o.iso.slice(5,7))+"/"+Number(o.iso.slice(8))))].join("・")}）が保存できていません。`:"";
+}
+function saveRetry(){ OPS.forEach(o=>{ if(o.state==="held"){ o.state="wait"; if(DATA&&o.ym===pubMonth())applyOp(DATA.assignments,o); } }); if(DATA)refreshAll(); flushAll(); }
+function saveDrop(){
+  if(!confirm("保存できていない変更を取り消します。よろしいですか？"))return;
+  for(let i=OPS.length-1;i>=0;i--)if(OPS[i].state==="fail"||OPS[i].state==="held")OPS.splice(i,1);
+  LIVE_UNDO.length=0; persistOps(); STALE=true; saveState(); updateUndoBtn(); refreshView();
+}
+/* 月ごとの控え: 次に開いたとき・月を移動したときに、まずこれを出してから最新に差し替える（編集者の端末だけ） */
+const LS_CACHE="murugi.shift.cache.v1";
+let CACHE=null;
+function cacheAll(){ if(!CACHE){ try{CACHE=JSON.parse(localStorage.getItem(LS_CACHE)||"{}")||{};}catch(e){CACHE={};} } return CACHE; }
+function cachePut(ym,data,at){
+  const c=cacheAll(); c[ym]={at,data:JSON.parse(JSON.stringify(data))};
+  Object.keys(c).sort((a,b)=>c[b].at-c[a].at).slice(3).forEach(k=>delete c[k]);
+  try{localStorage.setItem(LS_CACHE,JSON.stringify(c));}catch(e){}
+}
+function showCached(ym){
+  const c=cacheAll()[ym]; if(!c||!c.data||!Object.keys(c.data.assignments||{}).length)return false;
+  LIVE.viewingMonth=ym===LIVE.liveMonth?null:ym; LIVE.viewingPrev=ym!==LIVE.liveMonth;
+  STALE=Date.now()-c.at>60000;
+  loadData(overlayOps(JSON.parse(JSON.stringify(c.data)),ym,c.at),{persist:false});
+  saveState(); return true;
+}
+/* ライブ編集の「元に戻す」: 自分が保存した変更を覚えておき、押されたら変更前の値を保存し直す。
+   読み直しても消えない。対象は、この画面を開いてからの変更（表示中の月）だけ。 */
+const LIVE_UNDO=[];   // {ym, iso, ops:[{slot, before:{ids,ok}, after:{ids,ok}, hidden?}]}
 const DAY_FLAGS={"__closed":"closed","__ekuriyaLunch":"ekuriyaLunch","__prepDay":"prepDay","__nightOff":"nightOff"};
 function isLiveEdit(){ return !!(LIVE.on&&LIVE.editor); }
 /* いまの値を「保存するときの形」で取り出す（日単位の設定は []=ON / ["off"]=OFF） */
@@ -1060,31 +1170,24 @@ function undoLabel(u){
   const names={"__closed":"休業日","__ekuriyaLunch":"エクリヤ昼営業","__prepDay":"仕込み日","__nightOff":"夜休業"};
   return `${m}/${d} ${u.ops.filter(o=>!o.hidden).map(o=>names[o.slot]||o.slot).join("・")}`;
 }
-async function undoLive(){
-  const i=liveUndoTop(); if(i<0||SAVING||EP_TARGET)return;
+function undoLive(){
+  const i=liveUndoTop(); if(i<0||EP_TARGET)return;
+  if(STALE){ showToast("最新の内容を確認しています。少し待ってください"); return; }
   const u=LIVE_UNDO[i],label=undoLabel(u);
-  SAVING=true; updateUndoBtn(); showToast(label+" を元に戻しています…");
-  let ok=true,cancelled=false;
-  try{
-    // 自分が保存したあとに、ほかの人が同じ枠を変えていないか確かめる
-    const now=await fetchShift(u.ym,LIVE.viewerPass,LIVE.editorToken);
-    if(!now.ok)throw new Error("read");
-    const same=o=>JSON.stringify(slotValue(now.data.assignments,u.iso,o.slot).ids)===JSON.stringify(o.after.ids);
-    if(!u.ops.every(o=>o.done||same(o))&&!confirm(label+" は、そのあと別の変更が入っています。\n上書きして元に戻しますか？"))cancelled=true;
-    if(!cancelled)for(const o of u.ops){
-      if(o.done)continue;
-      if(await postSlot(u.iso,o.slot,o.before.ids,o.before.ok,u.ym))o.done=true; else ok=false;
-    }
-    if(!cancelled&&ok)LIVE_UNDO.splice(LIVE_UNDO.indexOf(u),1);   // 失敗したときは残して、もう一度押せるようにする
-  }catch(e){ ok=false; }
-  SAVING=false;
-  await pubRefreshView(); pubRender(); updateUndoBtn();
-  showToast(cancelled?"元に戻すのをやめました":ok?label+" を元に戻しました ✓":"⚠️ 元に戻せませんでした。もう一度押してください");
+  // 自分が直したあとに、ほかの人が同じ枠を変えていないか確かめる
+  const same=o=>JSON.stringify(slotValue(DATA.assignments,u.iso,o.slot).ids)===JSON.stringify(o.after.ids);
+  if(!u.ops.every(same)&&!confirm(label+" は、そのあと別の変更が入っています。\n上書きして元に戻しますか？")){ showToast("元に戻すのをやめました"); return; }
+  LIVE_UNDO.splice(i,1);
+  const list=u.ops.map(o=>({slot:o.slot,ids:o.before.ids,ok:o.before.ok}));
+  list.forEach(x=>applyOp(DATA.assignments,{iso:u.iso,...x}));
+  enqueueOps(u.ym,u.iso,list);
+  refreshAll(); pubRender(); updateUndoBtn();
+  showToast(label+" を元に戻しました ✓");
 }
 function updateUndoBtn(){
   const b=document.getElementById("btn-undo");
   if(!isLiveEdit()){ b.disabled=UNDO.length===0; b.title=""; return; }
-  const i=liveUndoTop(); b.disabled=i<0||SAVING;
+  const i=liveUndoTop(); b.disabled=i<0;
   b.title=i<0?"この画面で保存した変更を、新しいものから順に元に戻します":undoLabel(LIVE_UNDO[i])+" の変更を元に戻します";
 }
 function undo(){
@@ -1198,6 +1301,7 @@ function ngHuman(dsl){
   return items.join(" ／ ");
 }
 function openEpop(iso,time,viewName,cellEl){
+  if(isLiveEdit()&&STALE){ showToast("最新の内容を確認しています。少し待ってください"); return; }   // 古い控えをもとに編集させない
   EP_TARGET={iso,time,viewName};
   const [y,m,d]=iso.split("-").map(Number);
   const wd=new Date(y,m-1,d).getDay();
@@ -1402,7 +1506,6 @@ async function confirmEdit(){
   const nowNightOff=!!(nightOffCb&&nightOffCb.checked);
   const nightOffChanged=nowNightOff!==!!EP_TARGET.wasNightOff;
   if(!selChanged&&!closedChanged&&!ekLunchChanged&&!prepChanged&&!nightOffChanged){closeEpop();return;}
-  if(SAVING){ showToast("前の保存が終わるまで少し待ってください"); return; }
   const ym=LIVE.viewingMonth||LIVE.liveMonth;
   const before=slot=>slotValue(DATA.assignments,iso,slot);
   const prev={}; [time,...Object.keys(DAY_FLAGS)].forEach(k=>{prev[k]=before(k);});   // 元に戻す用（変更前の値）
@@ -1424,26 +1527,19 @@ async function confirmEdit(){
   if(nightOffChanged)applyNightOffLocal(iso,nowNightOff);
   closeEpop();
   if(!(LIVE.on&&LIVE.editor)){ showToast(`${iso.slice(5)} を更新`); return; }
-  showToast("保存中…");
-  let saved=true; const ops=[];
-  SAVING=true; updateUndoBtn();
-  const save=async(slot,ids,okIds)=>{
-    if(await postSlot(iso,slot,ids,okIds,ym))ops.push({slot,before:prev[slot],after:{ids,ok:okIds}}); else saved=false;
-  };
-  if(selChanged)await save(time,sel,ok);
+  // 画面には反映済み。保存は裏で順番に行う
+  const ops=[],add=(slot,ids,okIds)=>ops.push({slot,before:prev[slot],after:{ids,ok:okIds}});
+  if(selChanged)add(time,sel,ok);
   // 日単位の設定は []=ON / ["off"]=OFF で保存する（GAS 側で解釈）
-  if(closedChanged)await save("__closed",nowClosed?[]:["off"],[]);
-  if(ekLunchChanged)await save("__ekuriyaLunch",nowEkLunch?[]:["off"],[]);
-  if(prepChanged)await save("__prepDay",nowPrep?[]:["off"],[]);
-  if(nightOffChanged)await save("__nightOff",nowNightOff?[]:["off"],[]);
+  if(closedChanged)add("__closed",nowClosed?[]:["off"],[]);
+  if(ekLunchChanged)add("__ekuriyaLunch",nowEkLunch?[]:["off"],[]);
+  if(prepChanged)add("__prepDay",nowPrep?[]:["off"],[]);
+  if(nightOffChanged)add("__nightOff",nowNightOff?[]:["off"],[]);
+  enqueueOps(ym,iso,ops.map(o=>({slot:o.slot,ids:o.after.ids,ok:o.after.ok})));
   // データ行が無い定休日に行ができると「定休日」が外れるので、戻すときは休業も書き戻す
-  if(ops.length&&wasImplicitClosed&&!ops.some(o=>o.slot==="__closed"))ops.push({slot:"__closed",before:{ids:[],ok:[]},after:{ids:["off"],ok:[]},hidden:true});
-  if(ops.length){ LIVE_UNDO.push({ym,iso,ops}); if(LIVE_UNDO.length>40)LIVE_UNDO.shift(); }
-  SAVING=false;
-  await pubRefreshView();   // サーバーの最新で整合（保存成功なら反映が残る）
-  pubRender();   // 公開版と比べて「未公開の変更」の印を更新
-  updateUndoBtn();
-  showToast(saved?`${iso.slice(5)} を保存しました ✓`:"⚠️ 保存できませんでした（編集トークンを確認してください）");
+  if(wasImplicitClosed&&!ops.some(o=>o.slot==="__closed"))ops.push({slot:"__closed",before:{ids:[],ok:[]},after:{ids:["off"],ok:[]},hidden:true});
+  LIVE_UNDO.push({ym,iso,ops}); if(LIVE_UNDO.length>40)LIVE_UNDO.shift();
+  pubRender(); updateUndoBtn();
 }
 function emptySlot(){
   if(!EP_TARGET)return;
@@ -1494,31 +1590,43 @@ function showToast(m){
 /* ---------- ライブ（GAS+Sheet）---------- */
 function liveConfigured(){ return GAS_URL && GAS_URL.indexOf("__PASTE")<0; }
 /* 編集者=GAS の最新 ／ 閲覧専用=Worker の公開版（編集中の内容は見せない） */
-async function fetchShift(month,pass,token){
-  if(token){
-    const u=new URL(GAS_URL);
-    u.searchParams.set("pass",token);
-    if(month&&month!=="active")u.searchParams.set("month",month);
-    return (await fetch(u.toString(),{redirect:"follow",cache:"no-store"})).json();
-  }
-  return (await fetch(WORKER_URL+"/view",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({pass,month})})).json();
+const INFLIGHT={};   // 同じ月を同時に何度も取りに行かない
+function fetchShift(month,pass,token){
+  const key=month+"|"+(token?"e":"v");
+  if(INFLIGHT[key])return INFLIGHT[key].then(b=>finish(b));
+  const at=Date.now();
+  const finish=b=>{
+    if(!b.ok)return b;
+    const ym=b.data.meta.year+"-"+String(b.data.meta.month).padStart(2,"0");
+    return {...b,data:overlayOps(JSON.parse(JSON.stringify(b.data)),ym,b.__at)};
+  };
+  const p=(async()=>{
+    let b;
+    if(token){
+      const u=new URL(GAS_URL);
+      u.searchParams.set("pass",token);
+      if(month&&month!=="active")u.searchParams.set("month",month);
+      b=await (await fetch(u.toString(),{redirect:"follow",cache:"no-store"})).json();
+      if(b.ok){ CAN_BATCH=!!(b.caps&&b.caps.batch); cachePut(month,b.data,at); }
+    }else b=await (await fetch(WORKER_URL+"/view",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({pass,month})})).json();
+    b.__at=at; return b;
+  })();
+  INFLIGHT[key]=p; const done=()=>{delete INFLIGHT[key];}; p.then(done,done);
+  return p.then(finish);
 }
-async function fetchLive(month,pass,token){
+let NAV_SEQ=0;   // 月の移動の番号。待っている間に別の月へ移ったら、遅れて届いた方は捨てる（null を返す）
+async function fetchLive(month,pass,token,seq){
   if(!liveConfigured())return false;
   try{
     const body=await fetchShift(month,pass,token);
+    if(seq&&seq!==NAV_SEQ)return null;
     if(!body.ok){ const mg=document.getElementById("live-msg"); if(mg)mg.textContent="パスコードが違います"; return false; }
     LIVE.month=body.data.meta.year+"-"+String(body.data.meta.month).padStart(2,"0");
+    STALE=false; saveState();
     loadData(body.data,{persist:false});         // 既存ロジック流用（ファイルモードのLS_KEYは汚さない）
     if(!LIVE.editor)lockEditingUI();
     return true;
   }catch(e){ const mg=document.getElementById("live-msg"); if(mg)mg.textContent="接続に失敗しました"; return false; }
-}
-function postSlot(iso,time,sel,ok,ym){
-  if(!liveConfigured())return Promise.resolve(false);
-  return fetch(GAS_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow",
-    body:JSON.stringify({token:LIVE.editorToken,month:ym||LIVE.viewingMonth||LIVE.month,date:iso,slot:time,staff_ids:sel,ok_override:ok||[],by:"editor"})})
-    .then(r=>r.json()).then(b=>!!b.ok).catch(()=>false);
 }
 function lockEditingUI(){
   const be=document.getElementById("btn-edit");
@@ -1529,11 +1637,13 @@ function lockEditingUI(){
   if(CURRENT_VIEW_MODE!=="ekuriya"){ setView("ekuriya"); if(LIST_MODE)renderStaffSchedule(); }
 }
 /* ---------- 前月/翌月ナビ ---------- */
-async function fetchMonthView(monthStr){
+async function fetchMonthView(monthStr,seq){
   if(!liveConfigured()) return false;
   try{
     const body=await fetchShift(monthStr,LIVE.viewerPass,LIVE.editorToken);
+    if(seq&&seq!==NAV_SEQ)return null;
     if(!body.ok) return false;
+    STALE=false; saveState();
     LIVE.viewingMonth = body.data.meta.year+"-"+String(body.data.meta.month).padStart(2,"0");
     loadData(body.data,{persist:false});
     return true;
@@ -1541,21 +1651,52 @@ async function fetchMonthView(monthStr){
 }
 
 function startPolling(){
-  const tick=async()=>{
-    if(SAVING||!(LIVE.on&&document.visibilityState==="visible"&&!(EDIT_MODE&&EP_TARGET)&&!LIVE.viewingPrev))return;
-    await fetchLive(LIVE.liveMonth,LIVE.viewerPass,LIVE.editorToken);
-    // フェッチ中に月ナビが始まっていた場合（focusはclickより先に発火するため）、
-    // 今月データで上書きしてしまうので、見ようとしている月を取り直して自己修復する
-    if(LIVE.viewingPrev&&LIVE.viewingMonth)await fetchMonthView(LIVE.viewingMonth);
+  let last=Date.now();
+  const tick=async force=>{
+    if(!LIVE.on||document.visibilityState!=="visible"||EP_TARGET||document.getElementById("pub-dlg").classList.contains("show"))return;
+    if(!force&&!STALE&&Date.now()-last<15000)return;   // 画面を行き来するたびに読み直さない
+    last=Date.now();
+    if(OPS.some(o=>o.state==="fail"))flushAll();   // 保存に失敗した変更は自動でも再送する
+    await refreshView();
+    if(LIVE.editor)await pubLoad();   // 他の端末での公開を反映
   };
-  const pubTick=async()=>{
-    if(!LIVE.editor||document.visibilityState!=="visible"||document.getElementById("pub-dlg").classList.contains("show"))return;
-    if(LIVE.viewingMonth&&LIVE.viewingMonth!==LIVE.liveMonth)await pubRefreshView();   // 今月以外を表示中は tick が取り直さないため
-    await pubLoad();
-  };   // 他の端末での公開を反映
-  window.addEventListener("focus",tick);
-  document.addEventListener("visibilitychange",tick);
-  clearInterval(startPolling._i); startPolling._i=setInterval(()=>{tick().then(pubTick);},45000);
+  if(!startPolling._on){ startPolling._on=true;
+    window.addEventListener("focus",()=>tick());
+    document.addEventListener("visibilitychange",()=>tick());
+    window.addEventListener("online",()=>tick(true));
+  }
+  clearInterval(startPolling._i); startPolling._i=setInterval(()=>tick(true),45000);
+}
+/* 翌月を先に読んでおく（「翌月」を押したときにすぐ出るように） */
+function warmNext(){
+  if(!LIVE.editor)return;
+  const [y,m]=LIVE.liveMonth.split("-").map(Number),ym=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`;
+  const c=cacheAll()[ym]; if(pubMonth()!==ym&&(!c||Date.now()-c.at>300000))fetchShift(ym,LIVE.viewerPass,LIVE.editorToken).catch(()=>{});
+}
+/* ログイン済みの端末: 控えがあれば先に表示し、裏で最新に差し替える */
+function openFromCache(pass,token,ym){
+  if(!token)return false;
+  let ls=null; try{ls=JSON.parse(localStorage.getItem(LS_LIVE)||"null");}catch(e){}
+  if(!ls||ls.token!==token)return false;
+  const cur=jstNowYM(); ym=ym||cur;
+  Object.assign(LIVE,{liveMonth:cur,month:cur,viewerPass:pass,editorToken:token});
+  if(!showCached(ym)){ LIVE.liveMonth=null; return false; }
+  STALE=true; LIVE.on=true; LIVE.editor=true;
+  liveStarted();
+  document.getElementById("toast").classList.remove("show");   // 「読み込み中」は出さない（もう表示できている）
+  refreshView().then(ok=>{ if(!ok)showToast("⚠️ 最新の内容を取得できませんでした。自動でもう一度試します"); else warmNext(); });
+  return true;
+}
+function liveStarted(){
+  document.getElementById("btn-prev-month").style.display="";
+  document.getElementById("btn-fwd-month").style.display="";
+  if(LIVE.editor){
+    document.getElementById("btn-publish").style.display="";
+    if(!liveStarted._ops){ liveStarted._ops=true;   // 前回保存できずに閉じた変更があれば知らせる
+      try{ (JSON.parse(localStorage.getItem(LS_OPS)||"[]")||[]).forEach(o=>OPS.push({...o,state:"held",at:0})); }catch(e){}
+    }
+  }
+  applyEditorViewport(); startPolling(); pubLoad(); saveState(); updateUndoBtn();
 }
 async function enterLive(pass,token){
   const mg=document.getElementById("live-msg"); if(mg)mg.textContent="";
@@ -1566,11 +1707,7 @@ async function enterLive(pass,token){
     LIVE.on=true; LIVE.viewerPass=pass.trim(); LIVE.editorToken=(token||"").trim();
     LIVE.liveMonth=LIVE.month;
     try{ localStorage.setItem(LS_LIVE,JSON.stringify({pass:LIVE.viewerPass,token:LIVE.editorToken})); }catch(e){}
-    document.getElementById("btn-prev-month").style.display="";
-    document.getElementById("btn-fwd-month").style.display="";
-    if(LIVE.editor)document.getElementById("btn-publish").style.display="";
-    applyEditorViewport();
-    startPolling();pubLoad();
+    liveStarted();
   }else{ LIVE.editor=false; }
 }
 
@@ -1610,7 +1747,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   document.getElementById("dm-clear").addEventListener("click",()=>{
     dm.classList.add("hidden");
     if(confirm("この端末のブラウザに保存したシフトデータを消去します。よろしいですか？")){
-      try{localStorage.removeItem(LS_KEY);localStorage.removeItem(LS_LIVE);}catch(e){}
+      try{[LS_KEY,LS_LIVE,LS_CACHE,LS_OPS].forEach(k=>localStorage.removeItem(k));}catch(e){}
       location.reload();
     }
   });
@@ -1648,28 +1785,35 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
   async function navToMonth(target){
     if(!LIVE.liveMonth||!LIVE.on)return;
-    const label=Number(target.split("-")[1])+"月";
+    const label=Number(target.split("-")[1])+"月",seq=++NAV_SEQ;
+    if(LIVE.editor&&showCached(target)){   // 控えをすぐ出して、裏で最新に差し替える
+      navButtons(); pubRender();
+      if(!(await refreshView())&&seq===NAV_SEQ)showToast("⚠️ 最新の内容を取得できませんでした。自動でもう一度試します");
+      return;
+    }
     showToast(label+"を読み込み中…");
     const wasPrev=LIVE.viewingPrev,wasView=LIVE.viewingMonth;
     LIVE.viewingPrev=true;   // フェッチ中にポーリング(focus tick)が今月で上書きする競合を防止
     let ok;
     if(target===LIVE.liveMonth){
-      ok=await fetchLive(LIVE.liveMonth,LIVE.viewerPass,LIVE.editorToken);
+      ok=await fetchLive(LIVE.liveMonth,LIVE.viewerPass,LIVE.editorToken,seq);
+      if(ok===null)return;
       if(ok){LIVE.viewingPrev=false;LIVE.viewingMonth=null;showToast("今月のシフトを表示中");}
     }else{
-      ok=await fetchMonthView(target);
+      ok=await fetchMonthView(target,seq);
+      if(ok===null)return;
       const empty=ok&&Object.keys(DATA.assignments||{}).length===0;
       if(ok&&LIVE.editor&&empty&&target===navYmAdd(jstNowYM(),1)){
         // 翌月がまだ空 → 自動で定休日を書き込んで準備（旧「翌月のシフトを作成する」を吸収・冪等）
-        showToast(label+"を準備中…（定休日を設定）");
         const [ty,tm]=target.split("-").map(Number);
         const cw=DATA.closedWeekday||[5];
         const last=new Date(ty,tm,0).getDate();
         for(let dd=1;dd<=last;dd++){
-          if(cw.includes(new Date(ty,tm-1,dd).getDay()))
-            await postSlot(target+"-"+String(dd).padStart(2,"0"),"__closed",[],[]);   // 直列（GASロック対策）
+          if(!cw.includes(new Date(ty,tm-1,dd).getDay()))continue;
+          const iso=target+"-"+String(dd).padStart(2,"0"),op={slot:"__closed",ids:[],ok:[]};
+          applyOp(DATA.assignments,{iso,...op}); enqueueOps(target,iso,[op]);
         }
-        await fetchMonthView(target);
+        refreshAll();
         showToast(label+"を準備しました（定休日を設定）");
       }else if(ok&&!LIVE.editor&&target>jstNowYM()){
         // 閲覧専用: 未公開の翌月は見せない（公開フラグで判定。照会失敗時はデータ有無で代用）
@@ -1701,6 +1845,9 @@ document.addEventListener("DOMContentLoaded",()=>{
 
   // 📢 公開: 表示中の月を、会社（エクリヤ／有ムル）と通知の有無を選んで公開
   document.getElementById("btn-publish").addEventListener("click",pubOpen);
+  document.getElementById("save-retry").addEventListener("click",saveRetry);
+  document.getElementById("save-drop").addEventListener("click",saveDrop);
+  window.addEventListener("beforeunload",e=>{ if(OPS.some(o=>o.state!=="done"&&o.state!=="held")){ e.preventDefault(); e.returnValue=""; } });   // 保存中に閉じようとしたら確認
   document.getElementById("pub-cancel").addEventListener("click",pubClose);
   document.getElementById("pub-scrim").addEventListener("click",pubClose);
   document.getElementById("pub-go").addEventListener("click",pubGo);
@@ -1729,14 +1876,18 @@ document.addEventListener("DOMContentLoaded",()=>{
       showToast("シフト表を読み込み中…");
     }
     // ⓪ フラグメント自動ログイン
-    if(FRAG&&liveConfigured()){
+    if(FRAG&&liveConfigured()&&openFromCache(FRAG.pass,FRAG.token,FRAG.month)){
+      restored=true; navButtons(); pubRender();
+    }else if(FRAG&&liveConfigured()){
+      if(FRAG.month&&FRAG.month!==jstNowYM())fetchShift(FRAG.month,FRAG.pass,FRAG.token).catch(()=>{});   // 開く月も同時に読み始める
       await enterLive(FRAG.pass,FRAG.token);   // 成功時: LIVE設定+LS保存+startPolling
       if(LIVE.on){
         restored=true;
         if(FRAG.month&&FRAG.month!==LIVE.liveMonth){
           showToast(FRAG.month.split("-")[1].replace(/^0/,"")+"月を読み込み中…");
           LIVE.viewingPrev=true;   // フェッチ中〜表示中のポーリング上書きを抑止
-          if(!await fetchMonthView(FRAG.month)){ LIVE.viewingPrev=false; showToast("指定月を取得できませんでした（今月を表示）"); }
+          if(LIVE.editor&&showCached(FRAG.month)){ if(STALE)refreshView(); }
+          else if(!await fetchMonthView(FRAG.month)){ LIVE.viewingPrev=false; showToast("指定月を取得できませんでした（今月を表示）"); }
           navButtons();pubRender();
         }
       }
@@ -1747,8 +1898,9 @@ document.addEventListener("DOMContentLoaded",()=>{
         const ls=JSON.parse(localStorage.getItem(LS_LIVE)||"null");
         if(ls&&ls.pass&&liveConfigured()){
           LIVE.editor=!!ls.token;
-          if(await fetchLive(jstNowYM(),ls.pass,ls.token||"")){
-            LIVE.on=true;LIVE.viewerPass=ls.pass;LIVE.editorToken=ls.token||"";LIVE.liveMonth=LIVE.month;document.getElementById("btn-prev-month").style.display="";document.getElementById("btn-fwd-month").style.display="";if(LIVE.editor)document.getElementById("btn-publish").style.display="";applyEditorViewport();startPolling();pubLoad();restored=true;
+          if(openFromCache(ls.pass,ls.token||"")){ restored=true; navButtons(); }
+          else if(await fetchLive(jstNowYM(),ls.pass,ls.token||"")){
+            LIVE.on=true;LIVE.viewerPass=ls.pass;LIVE.editorToken=ls.token||"";LIVE.liveMonth=LIVE.month;liveStarted();warmNext();restored=true;
           }
         }
       }catch(e){}
